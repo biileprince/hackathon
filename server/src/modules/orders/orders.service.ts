@@ -59,6 +59,7 @@ const orderSelect = {
   notes: true,
   createdAt: true,
   updatedAt: true,
+  buyer: { select: { uuid: true, name: true, phone: true } },
   items: {
     select: {
       uuid: true,
@@ -74,6 +75,10 @@ const orderSelect = {
           cropCategory: { select: { name: true, slug: true } },
           farmer: {
             select: { uuid: true, fullName: true, displayName: true, region: true, community: true },
+          },
+          images: {
+            select: { uuid: true, imagePath: true, isPrimary: true },
+            orderBy: { createdAt: 'asc' },
           },
         },
       },
@@ -109,6 +114,16 @@ const TX_OPTIONS = { maxWait: 10000, timeout: 20000 } as const;
 
 export async function createOrder(actor: Actor, input: CreateOrderInput) {
   return prisma.$transaction(async (tx) => {
+    if (input.contactPhone || input.contactName) {
+      await tx.user.update({
+        where: { id: actor.id },
+        data: {
+          ...(input.contactPhone ? { phone: input.contactPhone } : {}),
+          ...(input.contactName ? { name: input.contactName } : {}),
+        },
+      });
+    }
+
     const listing = await tx.produceListing.findFirst({
       where: {
         uuid: input.listingId,

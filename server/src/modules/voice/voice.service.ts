@@ -9,6 +9,10 @@ import {
 import { prisma } from '../../config/database';
 import { AppError } from '../../utils/AppError';
 import { transcribeAudioBuffer } from '../../services/snwolley/speech-to-text.service';
+import {
+  displayTranscript,
+  localizeTranscript,
+} from '../../services/snwolley/transcript-localization.service';
 import { fetchMedia } from '../../services/storage/storage.service';
 import {
   CreateResponseInput,
@@ -156,8 +160,17 @@ async function resolveOwnedResponse(actor: Actor, responseUuid: string) {
 }
 
 // Orchestrates a transcription attempt with full AiProcessingRun logging.
-async function runTranscription(responseId: number, audioRef: string, language: string | null) {
-  const filename = path.basename(audioRef);
+type AudioSource =
+  | { kind: 'buffer'; buffer: Buffer; filename: string }
+  | { kind: 'ref'; ref: string };
+
+async function runTranscription(
+  responseId: number,
+  source: AudioSource,
+  language: string | null
+) {
+  const filename =
+    source.kind === 'buffer' ? source.filename : path.basename(source.ref);
 
   const run = await prisma.aiProcessingRun.create({
     data: {
@@ -181,13 +194,17 @@ async function runTranscription(responseId: number, audioRef: string, language: 
   });
 
   try {
-    const buffer = await fetchMedia(audioRef);
+    const buffer =
+      source.kind === 'buffer' ? source.buffer : await fetchMedia(source.ref);
     const result = await transcribeAudioBuffer(buffer, filename, language ?? undefined);
+    const localized = await localizeTranscript(result.transcript, language);
+    const englishText = displayTranscript(localized);
 
     const updated = await prisma.voiceResponse.update({
       where: { id: responseId },
       data: {
-        transcript: result.transcript,
+        transcript: localized.transcript,
+        correctedTranscript: localized.correctedTranscript,
         sttSessionId: result.sttSessionId,
         processingStatus: ProcessingStatus.COMPLETED,
         errorMessage: null,
@@ -200,11 +217,28 @@ async function runTranscription(responseId: number, audioRef: string, language: 
       data: {
         processingStatus: ProcessingStatus.COMPLETED,
         sessionId: result.sttSessionId,
-        responseContent: result.transcript.slice(0, 2000),
+        responseContent: englishText.slice(0, 2000),
         httpStatus: 200,
         completedAt: new Date(),
       },
     });
+
+    if (localized.translated) {
+      await prisma.aiProcessingRun.create({
+        data: {
+          processableType: 'VoiceResponse',
+          processableId: responseId,
+          apiType: 'AGENT_CHAT',
+          requestSummary: `Translate ${language ?? 'local'} → English`,
+          processingStatus: ProcessingStatus.COMPLETED,
+          attempts: 1,
+          responseContent: englishText.slice(0, 2000),
+          httpStatus: 200,
+          startedAt: new Date(),
+          completedAt: new Date(),
+        },
+      });
+    }
 
     return updated;
   } catch (error) {
@@ -235,6 +269,27 @@ async function runTranscription(responseId: number, audioRef: string, language: 
   }
 }
 
+export async function autoTranscribeResponse(
+  actor: Actor,
+  responseUuid: string,
+  buffer: Buffer,
+  filename: string
+) {
+  const response = await resolveOwnedResponse(actor, responseUuid);
+  try {
+    return await runTranscription(
+      response.id,
+      { kind: 'buffer', buffer, filename },
+      response.language
+    );
+  } catch {
+    return prisma.voiceResponse.findFirstOrThrow({
+      where: { uuid: responseUuid },
+      select: responseSelect,
+    });
+  }
+}
+
 export async function transcribeResponse(actor: Actor, responseUuid: string) {
   const response = await resolveOwnedResponse(actor, responseUuid);
   if (!response.audioPath) {
@@ -243,12 +298,26 @@ export async function transcribeResponse(actor: Actor, responseUuid: string) {
       'NO_AUDIO'
     );
   }
-  return runTranscription(response.id, response.audioPath, response.language);
+  return runTranscription(
+    response.id,
+    { kind: 'ref', ref: response.audioPath },
+    response.language
+  );
+}
+
+async function transcribeResponseOrFailed(actor: Actor, responseUuid: string) {
+  try {
+    return await transcribeResponse(actor, responseUuid);
+  } catch {
+    return prisma.voiceResponse.findFirstOrThrow({
+      where: { uuid: responseUuid },
+      select: responseSelect,
+    });
+  }
 }
 
 export async function retryTranscription(actor: Actor, responseUuid: string) {
-  // Same path as transcribe; attempts counter is incremented inside.
-  return transcribeResponse(actor, responseUuid);
+  return transcribeResponseOrFailed(actor, responseUuid);
 }
 
 export async function updateTranscript(
@@ -272,6 +341,14 @@ export async function updateTranscript(
   return prisma.voiceResponse.update({
     where: { id: response.id },
     data,
+    select: responseSelect,
+  });
+}
+
+export async function attachAudioPath(responseUuid: string, audioPath: string) {
+  return prisma.voiceResponse.update({
+    where: { uuid: responseUuid },
+    data: { audioPath },
     select: responseSelect,
   });
 }

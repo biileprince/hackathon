@@ -48,6 +48,16 @@ const listSelect = {
   farmer: {
     select: { uuid: true, fullName: true, displayName: true, region: true, community: true, status: true },
   },
+  images: {
+    select: {
+      uuid: true,
+      imagePath: true,
+      status: true,
+      cropMatchStatus: true,
+      isPrimary: true,
+    },
+    orderBy: { createdAt: 'asc' },
+  },
 } satisfies Prisma.ProduceListingSelect;
 
 const detailSelect = {
@@ -135,6 +145,7 @@ export async function createListing(actor: Actor, input: CreateListingInput) {
       unit: input.unit,
       pricePerUnit: input.pricePerUnit ?? 0,
       availableDate: input.availableDate,
+      expiresAt: input.expiresAt,
       region: input.region,
       community: input.community,
       status: ListingStatus.DRAFT,
@@ -215,6 +226,7 @@ export async function updateListing(
     region: input.region,
     community: input.community,
     availableDate: input.availableDate,
+    expiresAt: input.expiresAt,
   };
   if (input.quantity !== undefined) {
     data.quantity = input.quantity;
@@ -242,7 +254,6 @@ async function getPublicationBlockers(listingId: number): Promise<string[]> {
       pricePerUnit: true,
       availableDate: true,
       agentConfirmed: true,
-      cropCategoryId: true,
       farmer: { select: { status: true, consentConfirmedAt: true } },
       _count: { select: { images: true } },
     },
@@ -255,9 +266,6 @@ async function getPublicationBlockers(listingId: number): Promise<string[]> {
   }
   if (!listing.farmer.consentConfirmedAt) {
     blockers.push('Farmer consent must be recorded');
-  }
-  if (!listing.cropCategoryId) {
-    blockers.push('A valid crop category is required');
   }
   if (Number(listing.quantity) <= 0) {
     blockers.push('Quantity must be greater than zero');
