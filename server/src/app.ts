@@ -2,7 +2,7 @@ import express, { Application } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import path from 'path';
-import { env } from './config/environment';
+import { env, isProduction } from './config/environment';
 import { requestLogger } from './middleware/requestLogger.middleware';
 import { globalRateLimiter } from './middleware/rateLimit.middleware';
 import { notFoundHandler } from './middleware/notFound.middleware';
@@ -11,6 +11,11 @@ import apiRoutes from './routes';
 
 export function createApp(): Application {
   const app = express();
+
+  // Heroku (and other reverse proxies) sit in front of the app.
+  if (isProduction) {
+    app.set('trust proxy', 1);
+  }
 
   // Security headers.
   app.use(helmet());

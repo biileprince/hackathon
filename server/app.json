@@ -1,0 +1,85 @@
+{
+  "name": "AgroVoice API",
+  "description": "AgroVoice backend — voice-first agricultural marketplace API",
+  "repository": "https://github.com/nabbi007/project-name-",
+  "keywords": ["node", "express", "typescript", "prisma"],
+  "stack": "heroku-24",
+  "env": {
+    "PROJECT_PATH": {
+      "description": "Monorepo subfolder containing the Node.js API",
+      "value": "server",
+      "required": true
+    },
+    "NODE_ENV": {
+      "description": "Runtime environment",
+      "value": "production",
+      "required": true
+    },
+    "JWT_SECRET": {
+      "description": "Long random string for signing JWTs (min 16 chars)",
+      "required": true
+    },
+    "JWT_EXPIRES_IN": {
+      "description": "JWT lifetime",
+      "value": "1d",
+      "required": false
+    },
+    "DATABASE_URL": {
+      "description": "Neon PostgreSQL pooled connection string",
+      "required": true
+    },
+    "DIRECT_URL": {
+      "description": "Neon direct (non-pooled) connection for Prisma migrations",
+      "required": true
+    },
+    "CLIENT_URL": {
+      "description": "Frontend origin for CORS (e.g. https://your-app.vercel.app)",
+      "required": true
+    },
+    "SNWOLLEY_BASE_URL": {
+      "description": "Snwolley API base URL",
+      "value": "https://v1.snwolley.ai",
+      "required": false
+    },
+    "SNWOLLEY_HACKATHON_API_KEY": {
+      "description": "Team key for STT / TTS / Vision",
+      "required": true
+    },
+    "SNWOLLEY_AGENT_API_KEY": {
+      "description": "Platform key for Agents API",
+      "required": true
+    },
+    "SNWOLLEY_AGENT_ID": {
+      "description": "Snwolley agent ID",
+      "required": true
+    },
+    "SNWOLLEY_TIMEOUT": {
+      "description": "Snwolley HTTP timeout (ms)",
+      "value": "60000",
+      "required": false
+    },
+    "CLOUDINARY_CLOUD_NAME": {
+      "description": "Cloudinary cloud name",
+      "required": true
+    },
+    "CLOUDINARY_API_KEY": {
+      "description": "Cloudinary API key",
+      "required": true
+    },
+    "CLOUDINARY_API_SECRET": {
+      "description": "Cloudinary API secret",
+      "required": true
+    },
+    "CLOUDINARY_FOLDER": {
+      "description": "Cloudinary upload folder prefix",
+      "value": "agrovoice",
+      "required": false
+    }
+  },
+  "formation": {
+    "web": {
+      "quantity": 1,
+      "size": "eco"
+    }
+  }
+}

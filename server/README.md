@@ -62,3 +62,74 @@ After `npm run seed`:
 ## Environment
 
 See `.env.example`. Never commit `.env`. Never expose Snwolley keys to the frontend.
+
+## Deploy to Heroku (monorepo — uses `server/` folder)
+
+The repo root contains `.buildpacks` so Heroku deploys only the **`server/`** subfolder.
+
+### 1. Create the app (Heroku Dashboard)
+
+1. [dashboard.heroku.com](https://dashboard.heroku.com) → **New** → **Create new app**.
+2. **Deploy** tab → **Deployment method** → **GitHub** → connect `nabbi007/project-name-`.
+3. Enable **Automatic deploys** from `main` (optional).
+
+### 2. Buildpacks (Settings → Buildpacks)
+
+Should auto-detect from `.buildpacks` in the repo. If not, add **in this order**:
+
+1. `https://github.com/timanovsky/subdir-heroku-buildpack`
+2. `heroku/nodejs`
+
+### 3. Config Vars (Settings → Config Vars)
+
+| Key | Value |
+| --- | --- |
+| `PROJECT_PATH` | `server` |
+| `NODE_ENV` | `production` |
+| `JWT_SECRET` | long random string (16+ chars) |
+| `JWT_EXPIRES_IN` | `1d` |
+| `DATABASE_URL` | Neon **pooled** URL |
+| `DIRECT_URL` | Neon **direct** URL (no `-pooler` host) |
+| `CLIENT_URL` | your frontend URL (CORS), e.g. `https://your-app.vercel.app` |
+| `SNWOLLEY_BASE_URL` | `https://v1.snwolley.ai` |
+| `SNWOLLEY_HACKATHON_API_KEY` | team key |
+| `SNWOLLEY_AGENT_API_KEY` | platform key |
+| `SNWOLLEY_AGENT_ID` | e.g. `230` |
+| `SNWOLLEY_TIMEOUT` | `60000` |
+| `CLOUDINARY_CLOUD_NAME` | your cloud name |
+| `CLOUDINARY_API_KEY` | your key |
+| `CLOUDINARY_API_SECRET` | your secret |
+| `CLOUDINARY_FOLDER` | `agrovoice` |
+
+Heroku sets `PORT` automatically — do not override it.
+
+### 4. Deploy
+
+Click **Deploy Branch** (or push to `main` if auto-deploy is on).
+
+Build runs: `npm install` → `npm run build` (TypeScript + Prisma) → release runs `prisma migrate deploy` → web dyno starts `npm start`.
+
+### 5. Verify
+
+```text
+GET https://<your-app>.herokuapp.com/api/health
+```
+
+### 6. Seed test users (once)
+
+From your machine (with repo cloned):
+
+```bash
+cd server
+DATABASE_URL="<heroku DATABASE_URL>" DIRECT_URL="<heroku DIRECT_URL>" npm run seed
+```
+
+Or copy vars from Heroku **Settings → Config Vars**.
+
+### 7. Point the frontend
+
+```env
+VITE_API_URL=https://<your-app>.herokuapp.com/api
+```
+
+Set `CLIENT_URL` on Heroku to match wherever the React app is hosted.
